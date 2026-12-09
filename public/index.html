@@ -20,7 +20,7 @@
       <span><strong>ПАНИКА 67</strong><small>ЗИМНИЙ ШТАБ КАНАЛА</small></span>
     </a>
     <nav class="nav">
-      <a href="#videos">Видео</a><a href="#posts">Публикации</a><a href="#comments">Общение</a>
+      <a href="#videos">Видео</a><a href="#posts">Публикации</a><a href="#comments">Общение</a><a href="#support">Связь</a>
     </nav>
     <div id="accountArea"><a class="button button-ghost" href="/auth/google">Войти через Google</a></div>
   </header>
@@ -89,6 +89,46 @@
       </div>
     </section>
 
+    <section class="section support-section" id="support">
+      <div class="section-heading">
+        <div><div class="eyebrow">ЛИЧНАЯ СВЯЗЬ С АВТОРОМ</div><h2>Написать <span>владельцу</span></h2></div>
+        <span class="subtle-note">Личная переписка видна только тебе и администрации</span>
+      </div>
+      <div id="supportLogin" class="panel support-login">
+        <p>Войди через Google, чтобы написать владельцу сайта и отправлять файлы.</p>
+        <a class="button button-primary" href="/auth/google">Войти через Google</a>
+      </div>
+      <div id="supportArea" class="support-layout hidden">
+        <div class="panel">
+          <h3>Новое обращение</h3>
+          <form id="supportNewForm">
+            <label for="supportSubject">Тема</label>
+            <input id="supportSubject" maxlength="120" placeholder="Например: Вопрос по сайту" required>
+            <label for="supportNewBody">Сообщение</label>
+            <textarea id="supportNewBody" maxlength="3000" rows="4" placeholder="Напиши владельцу…" required></textarea>
+            <label for="supportNewFiles">Файлы или фотографии (до 4, каждый до 3 МБ)</label>
+            <input id="supportNewFiles" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain">
+            <button class="button button-primary" type="submit">Отправить обращение ↗</button>
+          </form>
+        </div>
+        <div class="panel">
+          <div class="support-list-head"><h3 id="supportListTitle">Мои обращения</h3><button id="supportRefresh" class="button button-ghost" type="button">Обновить</button></div>
+          <div id="supportThreadList" class="support-thread-list"><div class="empty-state">Обращений пока нет.</div></div>
+        </div>
+        <div class="panel support-conversation">
+          <h3 id="supportConversationTitle">Переписка</h3>
+          <div id="supportMessages" class="support-messages"><div class="empty-state">Выбери обращение, чтобы открыть переписку.</div></div>
+          <form id="supportReplyForm" class="hidden">
+            <label for="supportReplyBody">Ответ</label>
+            <textarea id="supportReplyBody" maxlength="3000" rows="3" placeholder="Напиши сообщение…"></textarea>
+            <label for="supportReplyFiles">Прикрепить файлы (до 4, каждый до 3 МБ)</label>
+            <input id="supportReplyFiles" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain">
+            <button class="button button-primary" type="submit">Отправить ответ ↗</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
     <section id="adminPanel" class="section admin-section hidden">
       <div class="section-heading">
         <div><div class="eyebrow">ТОЛЬКО ДЛЯ ВЛАДЕЛЬЦА</div><h2>Панель <span>администратора</span></h2></div>
@@ -101,6 +141,8 @@
           <input id="postTitle" maxlength="120" placeholder="Например: Скоро новое видео!" required>
           <label for="postBody">Текст публикации</label>
           <textarea id="postBody" maxlength="4000" rows="5" placeholder="Расскажи подписчикам, что нового…" required></textarea>
+          <label for="postFiles">Фотографии или файлы (до 4, каждый до 3 МБ)</label>
+          <input id="postFiles" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain">
           <button class="button button-primary" type="submit">Опубликовать ↗</button>
         </form>
         <div class="admin-info">
