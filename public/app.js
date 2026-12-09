@@ -1,6 +1,7 @@
 const $ = (selector) => document.querySelector(selector);
 const toastEl = $("#toast");
 let currentUser = null;
+let selectedSupportThreadId = null;
 
 function toast(message) {
   toastEl.textContent = message;
@@ -20,10 +21,9 @@ function dateLabel(value) {
   return new Intl.DateTimeFormat("ru-RU", { day:"numeric", month:"long", year:"numeric" }).format(date);
 }
 async function api(url, options = {}) {
-  const response = await fetch(url, {
-    ...options,
-    headers: { "Content-Type":"application/json", ...(options.headers || {}) }
-  });
+  const headers = { ...(options.headers || {}) };
+  if (!(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
+  const response = await fetch(url, { ...options, headers });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "Произошла ошибка.");
   return data;
@@ -41,6 +41,9 @@ async function loadMe() {
     ? `Ты вошёл как ${currentUser.name}. Напиши сообщение для сообщества.`
     : "Войди через Google, чтобы написать сообщение и присоединиться к обсуждению.";
   $("#adminPanel").classList.toggle("hidden", !currentUser?.isAdmin);
+  $("#supportLogin").classList.toggle("hidden", !!currentUser);
+  $("#supportArea").classList.toggle("hidden", !currentUser);
+  if (currentUser) loadSupportThreads();
 }
 function renderAccount() {
   const area = $("#accountArea");
@@ -76,6 +79,25 @@ async function loadVideos() {
     grid.innerHTML = `<div class="empty-state">${escapeHTML(err.message)}<br><br><a class="text-link" href="https://www.youtube.com/channel/UCdeU0T9H4piIuTM7QZ2Mihg" target="_blank" rel="noopener">Открыть YouTube-канал ↗</a></div>`;
   }
 }
+function attachmentMarkup(file, url) {
+  const name = escapeHTML(file.file_name);
+  if (String(file.mime_type || "").startsWith("image/")) {
+    return `<a class="attachment-image" href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${name}" loading="lazy"></a>`;
+  }
+  return `<a class="attachment-file" href="${url}" target="_blank" rel="noopener">📎 ${name}</a>`;
+}
+function postAttachments(post) {
+  const files = Array.isArray(post.attachments) ? post.attachments : [];
+  if (!files.length) return "";
+  return `<div class="attachment-list">${files.map(file => attachmentMarkup(file, `/api/posts/${post.id}/files/${file.id}`)).join("")}</div>`;
+}
+function formDataWithFiles(fields, input) {
+  const data = new FormData();
+  Object.entries(fields).forEach(([key, value]) => data.append(key, value));
+  Array.from(input?.files || []).slice(0, 4).forEach(file => data.append("files", file));
+  return data;
+}
+
 async function loadPosts() {
   const grid = $("#postGrid");
   try {
@@ -90,6 +112,7 @@ async function loadPosts() {
         ${currentUser?.isAdmin ? `<button class="delete-button" data-delete-post="${post.id}">Удалить</button>` : ""}
         </div>
         <p>${escapeHTML(post.body)}</p>
+        ${postAttachments(post)}
       </article>`).join("");
     grid.querySelectorAll("[data-delete-post]").forEach(button => button.addEventListener("click", async () => {
       if (!confirm("Удалить эту публикацию?")) return;
@@ -143,12 +166,93 @@ $("#postForm").addEventListener("submit", async event => {
   event.preventDefault();
   const title = $("#postTitle").value.trim();
   const body = $("#postBody").value.trim();
+  const data = formDataWithFiles({ title, body }, $("#postFiles"));
   try {
-    await api("/api/posts", { method:"POST", body:JSON.stringify({ title, body }) });
+    await api("/api/posts", { method:"POST", body:data });
     $("#postForm").reset();
     toast("Публикация размещена!");
     loadPosts();
   } catch (err) { toast(err.message); }
+});
+
+async function loadSupportThreads() {
+  try {
+    const { threads, isAdmin } = await api("/api/support/threads");
+    $("#supportListTitle").textContent = isAdmin ? "Входящие обращения" : "Мои обращения";
+    const list = $("#supportThreadList");
+    if (!threads.length) {
+      list.innerHTML = '<div class="empty-state">Обращений пока нет.</div>';
+      return;
+    }
+    list.innerHTML = threads.map(thread => `
+      <button type="button" class="support-thread ${String(thread.id) === String(selectedSupportThreadId) ? "active" : ""}" data-support-thread="${thread.id}">
+        <strong>${escapeHTML(thread.subject)}</strong>
+        ${isAdmin ? `<small>${escapeHTML(thread.user_name)} · ${escapeHTML(thread.user_email)}</small>` : ""}
+        <span>${escapeHTML(thread.last_message || "")}</span>
+        <small>${dateLabel(thread.updated_at)}</small>
+      </button>`).join("");
+    list.querySelectorAll("[data-support-thread]").forEach(button => button.addEventListener("click", () => {
+      selectedSupportThreadId = button.dataset.supportThread;
+      loadSupportThreads();
+      loadSupportMessages();
+    }));
+  } catch (err) { $("#supportThreadList").innerHTML = `<div class="empty-state">${escapeHTML(err.message)}</div>`; }
+}
+
+async function loadSupportMessages() {
+  if (!selectedSupportThreadId) return;
+  try {
+    const { messages } = await api(`/api/support/threads/${selectedSupportThreadId}/messages`);
+    const box = $("#supportMessages");
+    if (!messages.length) {
+      box.innerHTML = '<div class="empty-state">Сообщений пока нет.</div>';
+    } else {
+      box.innerHTML = messages.map(message => {
+        const files = Array.isArray(message.attachments) ? message.attachments : [];
+        const attachments = files.map(file => attachmentMarkup(file, `/api/support/files/${file.id}`)).join("");
+        return `<article class="support-message ${message.is_mine ? "mine" : ""}">
+          <div class="support-message-head"><strong>${escapeHTML(message.sender_name)}</strong><small>${dateLabel(message.created_at)}</small></div>
+          ${message.body ? `<p>${escapeHTML(message.body)}</p>` : ""}
+          ${attachments ? `<div class="attachment-list">${attachments}</div>` : ""}
+        </article>`;
+      }).join("");
+    }
+    $("#supportConversationTitle").textContent = "Переписка";
+    $("#supportReplyForm").classList.remove("hidden");
+  } catch (err) { $("#supportMessages").innerHTML = `<div class="empty-state">${escapeHTML(err.message)}</div>`; }
+}
+
+$("#supportNewForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const subject = $("#supportSubject").value.trim();
+  const body = $("#supportNewBody").value.trim();
+  const data = formDataWithFiles({ subject, body }, $("#supportNewFiles"));
+  try {
+    const result = await api("/api/support/threads", { method:"POST", body:data });
+    $("#supportNewForm").reset();
+    selectedSupportThreadId = result.thread.id;
+    toast("Обращение отправлено!");
+    await loadSupportThreads();
+    await loadSupportMessages();
+  } catch (err) { toast(err.message); }
+});
+
+$("#supportReplyForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!selectedSupportThreadId) return;
+  const body = $("#supportReplyBody").value.trim();
+  const data = formDataWithFiles({ body }, $("#supportReplyFiles"));
+  try {
+    await api(`/api/support/threads/${selectedSupportThreadId}/messages`, { method:"POST", body:data });
+    $("#supportReplyForm").reset();
+    toast("Сообщение отправлено!");
+    await loadSupportMessages();
+    await loadSupportThreads();
+  } catch (err) { toast(err.message); }
+});
+$("#supportRefresh").addEventListener("click", async () => {
+  await loadSupportThreads();
+  await loadSupportMessages();
 });
 
 $("#year").textContent = new Date().getFullYear();
